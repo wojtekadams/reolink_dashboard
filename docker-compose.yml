@@ -38,7 +38,7 @@ services:
       NVR_CHANNEL: ${NVR_CHANNEL:-auto}        # auto = discover all cameras; or a number = limit
       POLL_INTERVAL: ${POLL_INTERVAL:-300}     # seconds between battery polls (wakes cameras)
       HISTORY_HOURS: ${HISTORY_HOURS:-24}      # initial chart window (h)
-      RETENTION_DAYS: ${RETENTION_DAYS:-7}     # days of history to keep in the database
+      RETENTION_DAYS: ${RETENTION_DAYS:-30}    # days of history to keep in the database
       SNAPSHOT_TTL: ${SNAPSHOT_TTL:-300}       # seconds between snapshot refreshes (wakes camera)
     # Persistent data (token cache + SQLite battery history).
     # The bind-mount survives container restarts and rebuilds.

@@ -142,8 +142,12 @@ class ReolinkClient:
                 json=payload, verify=False, timeout=timeout or HTTP_TIMEOUT,
             )
             resp = r.json()
-        except Exception as e:
-            logger.warning(f"Request error: {e}")
+        except requests.exceptions.RequestException as e:
+            # Don't log str(e): it contains the full URL including the token.
+            logger.warning(f"Request error: {e.__class__.__name__}")
+            return None
+        except ValueError:
+            logger.warning(f"Non-JSON response from hub (HTTP {r.status_code})")
             return None
 
         # Detect expired/invalid token -> refresh once and retry.
@@ -258,7 +262,7 @@ class ReolinkClient:
             if r.headers.get("Content-Type", "").startswith("image"):
                 return r.content
         except Exception as e:
-            logger.warning(f"Snapshot error ch{channel}: {e}")
+            logger.warning(f"Snapshot error ch{channel}: {e.__class__.__name__}")
         return None
 
     def open_flv(self, channel, sub=True):
@@ -282,7 +286,8 @@ class ReolinkClient:
             logger.warning(f"FLV stream ch{channel} status {r.status_code}")
             r.close()
         except Exception as e:
-            logger.warning(f"FLV stream error ch{channel}: {e}")
+            # Never log str(e): the URL carries the hub password.
+            logger.warning(f"FLV stream error ch{channel}: {e.__class__.__name__}")
         return None
 
 

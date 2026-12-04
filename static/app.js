@@ -25,6 +25,11 @@ function barClass(p) {
   if (p >= 20) return "mid";
   return "lo";
 }
+function esc(v) {
+  return String(v ?? "").replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  })[c]);
+}
 function fmtTime(ts) {
   return new Date(ts * 1000).toLocaleString("pl-PL", {
     day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
@@ -81,7 +86,7 @@ function renderGrid(cameras) {
       <div class="tile-body">
         <div class="tile-head">
           <span class="dot ${st}"></span>
-          <span class="tile-name">${cam.name}</span>
+          <span class="tile-name">${esc(cam.name)}</span>
         </div>
         ${
           p != null
@@ -107,9 +112,17 @@ async function openDetail(channel) {
   modal.classList.remove("hidden");
   setText("d-name", "…");
 
-  const r = await fetch(`/api/camera/${channel}`);
-  if (!r.ok) return;
-  const cam = await r.json();
+  let cam;
+  try {
+    const r = await fetch(`/api/camera/${channel}`);
+    if (!r.ok) throw new Error(r.status);
+    cam = await r.json();
+  } catch (e) {
+    if (currentChannel === channel) setText("d-name", "error loading camera");
+    return;
+  }
+  // The modal may have been closed or switched while we were waiting.
+  if (currentChannel !== channel) return;
   const st = stateOf(cam);
   const b = cam.battery || {};
 
@@ -122,7 +135,7 @@ async function openDetail(channel) {
   setText("d-charge", b.charging === 1 ? "⚡ charging" : b.charging === 0 ? "discharging" : (b.charge_status || "—"));
   setText("d-voltage", b.voltage_v != null ? b.voltage_v + " V" : "—");
   setText("d-temp", b.temperature != null ? b.temperature + " °C" : "—");
-  setText("d-lowpower", b.low_power ? "TAK" : "nie");
+  setText("d-lowpower", b.low_power ? "yes" : "no");
   setText("d-uid", cam.uid || "—");
   setText("d-channel", "CH" + cam.channel);
 
@@ -189,7 +202,7 @@ document.querySelectorAll(".range-buttons button").forEach((btn) => {
 
 function setText(id, val) { document.getElementById(id).textContent = val; }
 
-/* ---------- powiekszanie podgladu (pelny ekran) ---------- */
+/* ---------- expand preview (fullscreen) ---------- */
 const expandBtn = document.getElementById("d-expand");
 function toggleVideoFullscreen() {
   const wrap = document.querySelector(".snap-wrap");
@@ -212,9 +225,13 @@ document.addEventListener("webkitfullscreenchange", onFsChange);
 
 /* ---------- chart ---------- */
 async function loadHistory(channel, hours) {
-  const r = await fetch(`/api/camera/${channel}/history?hours=${hours}`);
-  const data = await r.json();
-  renderChart(data.points);
+  try {
+    const r = await fetch(`/api/camera/${channel}/history?hours=${hours}`);
+    const data = await r.json();
+    // Ignore late responses for a camera / range that is no longer shown.
+    if (currentChannel !== channel || currentHours !== hours) return;
+    renderChart(data.points);
+  } catch (e) { /* keep the previous chart */ }
 }
 
 // Plugin: shade contiguous spans where charging === 1.

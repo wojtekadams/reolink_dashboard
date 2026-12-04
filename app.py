@@ -33,6 +33,10 @@ RETENTION_DAYS = int(os.environ.get("RETENTION_DAYS", 30))     # prune older row
 # Snapshots wake sleeping battery cameras, so we cache the last frame per
 # channel and only refresh it after this many seconds.
 SNAPSHOT_TTL = int(os.environ.get("SNAPSHOT_TTL", 300))
+# /api/debug triggers a full poll (wakes every camera) and returns raw hub
+# responses, so it is off unless explicitly enabled.
+ENABLE_DEBUG_API = os.environ.get("ENABLE_DEBUG_API", "").lower() in ("1", "true", "yes")
+MAX_HISTORY_HOURS = RETENTION_DAYS * 24
 
 app = Flask(__name__)
 
@@ -43,6 +47,11 @@ _latest_lock = threading.Lock()
 # channel -> (timestamp, jpeg_bytes)
 _snap_cache = {}
 _snap_lock = threading.Lock()
+# channel -> Lock, so concurrent requests for one channel wake the camera once.
+_snap_fetch_locks = {}
+
+# channel -> DevInfo dict (serial/model never change, no need to re-query).
+_devinfo_cache = {}
 
 
 # ---------------- DB ----------------
@@ -189,7 +198,11 @@ def api_camera(channel):
     if not cam:
         return jsonify({"error": "unknown channel"}), 404
     data = serialize_camera(cam)
-    dev = client.get_dev_info(channel)
+    dev = _devinfo_cache.get(channel)
+    if dev is None:
+        dev = client.get_dev_info(channel)
+        if dev:
+            _devinfo_cache[channel] = dev
     data["serial"] = (dev or {}).get("serial") or cam.get("uid")
     data["model"] = (dev or {}).get("model")
     return jsonify(data)
@@ -197,8 +210,8 @@ def api_camera(channel):
 
 @app.route("/api/camera/<int:channel>/history")
 def api_history(channel):
-    from flask import request
-    hours = int(request.args.get("hours", HISTORY_HOURS))
+    hours = request.args.get("hours", HISTORY_HOURS, type=int)
+    hours = min(max(hours, 1), MAX_HISTORY_HOURS)
     since = int(time.time()) - hours * 3600
     with closing(sqlite3.connect(DB_FILE)) as db:
         cur = db.execute(
@@ -222,21 +235,31 @@ def api_history(channel):
 
 @app.route("/api/camera/<int:channel>/snapshot")
 def api_snapshot(channel):
-    now = time.time()
+    with _latest_lock:
+        known = channel in _latest["cameras"]
+    if not known:
+        return Response(status=404)
     with _snap_lock:
-        cached = _snap_cache.get(channel)
-    # Serve a fresh-enough cached frame without waking the camera again.
-    if cached and now - cached[0] < SNAPSHOT_TTL:
-        return _img_response(cached[1])
+        fetch_lock = _snap_fetch_locks.setdefault(channel, threading.Lock())
 
-    img = client.snapshot(channel)
-    if img is None:
-        if cached:
-            return _img_response(cached[1])      # stale is better than nothing
-        return Response(status=502)
-    with _snap_lock:
-        _snap_cache[channel] = (now, img)
-    return _img_response(img)
+    # Only one request per channel talks to the hub; the others wait and then
+    # get the freshly cached frame instead of waking the camera again.
+    with fetch_lock:
+        now = time.time()
+        with _snap_lock:
+            cached = _snap_cache.get(channel)
+        # Serve a fresh-enough cached frame without waking the camera again.
+        if cached and now - cached[0] < SNAPSHOT_TTL:
+            return _img_response(cached[1])
+
+        img = client.snapshot(channel)
+        if img is None:
+            if cached:
+                return _img_response(cached[1])      # stale is better than nothing
+            return Response(status=502)
+        with _snap_lock:
+            _snap_cache[channel] = (now, img)
+        return _img_response(img)
 
 
 def _img_response(data):
@@ -295,7 +318,9 @@ def index():
 @app.route("/api/debug")
 def api_debug():
     """Diagnostics: raw hub responses. Open in browser and paste the output.
-    Does not expose the password. Remove this endpoint once the issue is resolved."""
+    Does not expose the password. Disabled unless ENABLE_DEBUG_API=true."""
+    if not ENABLE_DEBUG_API:
+        return jsonify({"error": "debug API disabled, set ENABLE_DEBUG_API=true"}), 404
     out = {"nvr_ip": reolink.NVR_IP, "channel_limit": reolink.CHANNEL_LIMIT}
     try:
         out["token_ok"] = bool(client.get_token())
