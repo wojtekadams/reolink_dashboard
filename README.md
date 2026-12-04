@@ -60,6 +60,7 @@ All settings are environment variables. Set them in `.env` or directly in `docke
 | `PORT`              | 8080             | Internal container port                                                     |
 | `WAITRESS_THREADS`  | 16               | Waitress worker threads (each open FLV stream holds one thread)             |
 | `LOG_LEVEL`         | INFO             | DEBUG / INFO / WARNING / ERROR                                              |
+| `ENABLE_DEBUG_API`  | false            | Enable `/api/debug` (wakes all cameras, returns raw hub responses)          |
 
 ## Running directly (no Docker)
 
@@ -78,7 +79,7 @@ NVR_IP=192.168.1.100 NVR_USER=admin NVR_PASS=secret python app.py
 | `GET /api/camera/<ch>/snapshot`       | Current JPEG (served from server-side cache)         |
 | `GET /api/camera/<ch>/stream`         | HTTP-FLV live stream proxy (`?q=main` for main stream)|
 | `GET /api/hdd`                        | Hub disk info (GetHddInfo)                           |
-| `GET /api/debug`                      | Raw hub responses for troubleshooting                |
+| `GET /api/debug`                      | Raw hub responses for troubleshooting (needs `ENABLE_DEBUG_API=true`) |
 
 ## Notes
 
