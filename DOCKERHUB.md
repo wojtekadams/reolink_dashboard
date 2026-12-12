@@ -43,6 +43,7 @@ Dashboard → **http://localhost:8112**
 | `PORT`              | 8080    | Internal port (map to any host port)                                 |
 | `WAITRESS_THREADS`  | 16      | Worker threads (raise if streaming many cameras simultaneously)      |
 | `LOG_LEVEL`         | INFO    | DEBUG / INFO / WARNING / ERROR                                       |
+| `PUID` / `PGID`     | 1000    | User/group the app runs as (not root); `/appdata` is chowned to it    |
 
 ## Volumes
 

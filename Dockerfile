@@ -16,6 +16,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # Now copy the rest of the project (app.py, reolink.py, templates/, static/, …).
 COPY . .
+RUN chmod +x /app/docker-entrypoint.sh
 
 # Persistent data directory: token cache + battery history SQLite database.
 # VOLUME ensures data survives container restarts and rebuilds.
@@ -28,12 +29,11 @@ VOLUME ["/appdata"]
 #  without rebuilding the image.
 # ---------------------------------------------------------------------------
 
-# IP of the Reolink hub/NVR the dashboard connects to.
-ENV NVR_IP=192.168.236.124
+# Hub connection (NVR_IP, NVR_PASS) is intentionally NOT baked into the image:
+# pass it at runtime via .env / docker-compose.yml (see .env.example).
+# The app refuses to start without NVR_IP.
 # Hub username.
 ENV NVR_USER=admin
-# Hub password (change this! prefer .env over hardcoding here).
-ENV NVR_PASS=changeme
 
 # Channel count is discovered automatically from the hub.
 # NVR_CHANNEL is optional:  "auto"/empty = all hub channels;
@@ -73,8 +73,19 @@ ENV LOG_LEVEL=INFO
 # a long time, so increase this if you stream many cameras simultaneously.
 ENV WAITRESS_THREADS=16
 
+# The app runs as this UID/GID, not root. The entrypoint chowns /appdata to it
+# on start, so match it to your host user if you browse ./reolink_data.
+ENV PUID=1000
+ENV PGID=1000
+
 # Expose the port (actual host mapping is done in docker-compose.yml).
 EXPOSE 8080
 
-# Start the Flask server + background poller thread.
+# Container is healthy when the web server answers. Hub problems do NOT make it
+# unhealthy (restarting the container would not fix an unreachable hub).
+HEALTHCHECK --interval=60s --timeout=5s --start-period=20s --retries=3 \
+  CMD python -c "import os,urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\",8080)}/healthz', timeout=4)" || exit 1
+
+# Drop root privileges, then start the Flask server + background poller thread.
+ENTRYPOINT ["/app/docker-entrypoint.sh"]
 CMD ["python", "app.py"]

@@ -21,7 +21,8 @@ urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 logger = logging.getLogger("reolink")
 
 # ---------------- CONFIG ----------------
-NVR_IP = os.environ.get("NVR_IP", "192.168.236.124")
+# Hub address is required and comes only from the environment (.env).
+NVR_IP = os.environ.get("NVR_IP", "").strip()
 USERNAME = os.environ.get("NVR_USER", "admin")
 PASSWORD = os.environ.get("NVR_PASS", "")
 

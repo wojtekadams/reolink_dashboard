@@ -11,3 +11,7 @@ README.md
 docs/
 DOCKERHUB.md
 reolink_data/
+tests/
+requirements-dev.txt
+.pytest_cache/
+.ruff_cache/

@@ -10,6 +10,7 @@ Reolink battery dashboard – Flask backend.
 import logging
 import os
 import sqlite3
+import sys
 import threading
 import time
 from contextlib import closing
@@ -310,6 +311,19 @@ def api_hdd():
     return jsonify(disks)
 
 
+@app.route("/healthz")
+def healthz():
+    """Liveness probe for Docker HEALTHCHECK. Always 200 while the web server
+    runs; reports how old the last successful hub poll is for information."""
+    with _latest_lock:
+        ts = _latest["ts"]
+    return jsonify({
+        "status": "ok",
+        "last_poll": ts,
+        "last_poll_age": int(time.time()) - ts if ts else None,
+    })
+
+
 @app.route("/")
 def index():
     return render_template("index.html")
@@ -345,6 +359,9 @@ def api_debug():
 
 
 def main():
+    if not reolink.NVR_IP:
+        logger.error("NVR_IP is not set - put the hub address in .env (see .env.example)")
+        sys.exit(1)
     init_db()
     # Prime an immediate poll so the UI isn't empty on first load.
     threading.Thread(target=poll_loop, daemon=True).start()
