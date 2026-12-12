@@ -3,7 +3,7 @@
 # ============================================================================
 
 # Base image: lightweight Python 3.12 (slim variant = no unnecessary packages).
-FROM python:3.12-slim
+FROM python:3.13-slim
 
 # Working directory inside the container – the application code lands here.
 WORKDIR /app
