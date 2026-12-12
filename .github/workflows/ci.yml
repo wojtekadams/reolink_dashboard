@@ -50,5 +50,8 @@ jobs:
             [ "$STATUS" = "healthy" ] && break
             sleep 3
           done
-          [ "$(docker exec rd id -u)" != "0" ] || { echo "running as root"; exit 1; }
+          # The app (PID 1 after the entrypoint exec) must not run as root.
+          APP_UID=$(docker exec rd awk '/^Uid:/{print $2}' /proc/1/status)
+          echo "app uid: $APP_UID"
+          [ "$APP_UID" != "0" ] || { echo "app is running as root"; exit 1; }
           [ "$STATUS" = "healthy" ] || { docker logs rd; exit 1; }
