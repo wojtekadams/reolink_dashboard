@@ -246,7 +246,7 @@ class ReolinkClient:
 
         return result
 
-    def snapshot(self, channel):
+    def snapshot(self, channel, timeout=None):
         token = self.get_token()
         if not token:
             return None
@@ -257,7 +257,7 @@ class ReolinkClient:
                     "cmd": "Snap", "channel": channel,
                     "token": token, "rs": str(int(time.time())),
                 },
-                verify=False, timeout=HTTP_TIMEOUT,
+                verify=False, timeout=timeout or HTTP_TIMEOUT,
             )
             if r.headers.get("Content-Type", "").startswith("image"):
                 return r.content

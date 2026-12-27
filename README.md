@@ -77,6 +77,7 @@ NVR_IP=192.168.1.100 NVR_USER=admin NVR_PASS=secret python app.py
 | `GET /api/camera/<ch>`                | Single channel detail (+ serial from GetDevInfo)     |
 | `GET /api/camera/<ch>/history?hours=` | Battery history data points                          |
 | `GET /api/camera/<ch>/snapshot`       | Current JPEG (served from server-side cache)         |
+| `GET /api/get-image/cam<ch>`          | Fresh JPEG straight from the camera, bypassing the cache (e.g. `/api/get-image/cam4` = CH4); `502` if the camera does not answer |
 | `GET /api/camera/<ch>/stream`         | HTTP-FLV live stream proxy (`?q=main` for main stream)|
 | `GET /api/hdd`                        | Hub disk info (GetHddInfo)                           |
 | `GET /api/debug`                      | Raw hub responses for troubleshooting (needs `ENABLE_DEBUG_API=true`) |
@@ -91,6 +92,7 @@ NVR_IP=192.168.1.100 NVR_USER=admin NVR_PASS=secret python app.py
 ## Battery impact
 
 - **Snapshots** wake sleeping cameras. The server-side cache (`SNAPSHOT_TTL`, default 300 s) limits this to once per interval per camera.
+- **`/api/get-image/cam<ch>`** ignores that cache and wakes the camera on every call, so avoid polling it frequently.
 - **Live stream** (`/stream`) wakes the camera and keeps it awake while the connection is open. The stream stops automatically when the detail panel is closed.
 - Increase `SNAPSHOT_TTL` and avoid leaving detail panels open if battery longevity matters.
 

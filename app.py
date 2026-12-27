@@ -262,6 +262,39 @@ def api_snapshot(channel):
         return _img_response(img)
 
 
+@app.route("/api/get-image/cam<int:channel>")
+def api_get_image(channel):
+    """Force a new frame from the camera, bypassing the snapshot cache.
+    Wakes a sleeping camera. Never falls back to an old frame: 502 on failure."""
+    requested = time.time()
+    with _latest_lock:
+        known = channel in _latest["cameras"]
+    if not known:
+        return jsonify({"error": "unknown channel"}), 404
+    with _snap_lock:
+        fetch_lock = _snap_fetch_locks.setdefault(channel, threading.Lock())
+
+    with fetch_lock:
+        with _snap_lock:
+            cached = _snap_cache.get(channel)
+        # Reuse a frame only if its fetch started after this request arrived
+        # (i.e. another request grabbed it while we waited for the lock).
+        if cached and cached[0] >= requested:
+            img = cached[1]
+        else:
+            now = time.time()
+            # Waking a battery camera can be slow, so use the longer timeout.
+            img = client.snapshot(channel, timeout=reolink.POLL_TIMEOUT)
+            if img is None:
+                return jsonify({"error": "could not get image from camera"}), 502
+            with _snap_lock:
+                _snap_cache[channel] = (now, img)
+
+    resp = Response(img, mimetype="image/jpeg")
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
 def _img_response(data):
     resp = Response(data, mimetype="image/jpeg")
     # Let the browser cache within the TTL so re-renders don't refetch.
