@@ -158,6 +158,9 @@ function startStream(channel, offline) {
 
   fb.textContent = "connecting to stream…";
   fb.style.display = "flex";
+  // Keep the video rendered behind the opaque overlay while connecting:
+  // iOS does not autoplay a muted video that is display:none.
+  video.style.display = "block";
 
   player = mpegts.createPlayer(
     { type: "flv", isLive: true, url: `/api/camera/${channel}/stream` },
