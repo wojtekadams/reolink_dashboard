@@ -349,3 +349,14 @@ main { padding: 30px; }
   .modal-card { padding: 22px 24px; }
   .batt-big { font-size: 48px; }
 }
+
+/* ---------- phone notch / home indicator (installed app) ---------- */
+/* Transparent borders add to the paddings above while backgrounds still reach
+   the screen edge. All insets are 0 on devices without a notch. */
+.topbar, main, .modal {
+  border-left: env(safe-area-inset-left, 0px) solid transparent;
+  border-right: env(safe-area-inset-right, 0px) solid transparent;
+}
+.topbar { border-top: env(safe-area-inset-top, 0px) solid transparent; }
+main { border-bottom: env(safe-area-inset-bottom, 0px) solid transparent; }
+.modal-card { border-bottom-width: max(1px, env(safe-area-inset-bottom, 0px)); }

@@ -28,7 +28,7 @@ Demo Dashboard → https://wojtekadams.github.io/reolink_dashboard/
 reolink.py   – API client (login + token cache, batch poll_all, snapshot, FLV stream)
 app.py       – Flask: background poller → SQLite, JSON API, HTML serving
 templates/   – index.html (tile matrix + detail modal)
-static/      – style.css, app.js (Chart.js from CDN, mpegts.js for FLV)
+static/      – style.css, app.js (Chart.js from CDN, mpegts.js for FLV), PWA manifest + icons
 ```
 
 Battery history is stored in SQLite (`/appdata/history.db`). A background thread polls the hub every `POLL_INTERVAL` seconds: one `GetChannelStatus` call discovers active channels, then one `GetBatteryInfo` per channel (sequential, to isolate sleeping/offline cameras). The UI loads the in-memory latest state instantly; charts pull from the database.
@@ -69,6 +69,13 @@ pip install -r requirements.txt
 NVR_IP=192.168.1.100 NVR_USER=admin NVR_PASS=secret python app.py
 ```
 
+## Install on a phone
+
+- **iPhone / iPad**: open the dashboard in Safari → Share → *Add to Home Screen*. Works over plain HTTP. Live preview needs iOS 17.1+.
+- **Android**: open in Chrome → menu → *Add to Home screen*. A full app install needs HTTPS with a trusted certificate (e.g. a reverse proxy or `tailscale serve`); over plain HTTP you usually only get a browser shortcut.
+
+There is no offline mode: the app needs a connection to the dashboard server.
+
 ## REST API
 
 | Endpoint                              | Returns                                              |
@@ -77,6 +84,7 @@ NVR_IP=192.168.1.100 NVR_USER=admin NVR_PASS=secret python app.py
 | `GET /api/camera/<ch>`                | Single channel detail (+ serial from GetDevInfo)     |
 | `GET /api/camera/<ch>/history?hours=` | Battery history data points                          |
 | `GET /api/camera/<ch>/snapshot`       | Current JPEG (served from server-side cache)         |
+| `GET /api/get-image/cam<ch>`          | Fresh JPEG straight from the camera, bypassing the cache (e.g. `/api/get-image/cam4` = CH4); `502` if the camera does not answer |
 | `GET /api/camera/<ch>/stream`         | HTTP-FLV live stream proxy (`?q=main` for main stream)|
 | `GET /api/hdd`                        | Hub disk info (GetHddInfo)                           |
 | `GET /api/debug`                      | Raw hub responses for troubleshooting (needs `ENABLE_DEBUG_API=true`) |
@@ -91,6 +99,7 @@ NVR_IP=192.168.1.100 NVR_USER=admin NVR_PASS=secret python app.py
 ## Battery impact
 
 - **Snapshots** wake sleeping cameras. The server-side cache (`SNAPSHOT_TTL`, default 300 s) limits this to once per interval per camera.
+- **`/api/get-image/cam<ch>`** ignores that cache and wakes the camera on every call, so avoid polling it frequently.
 - **Live stream** (`/stream`) wakes the camera and keeps it awake while the connection is open. The stream stops automatically when the detail panel is closed.
 - Increase `SNAPSHOT_TTL` and avoid leaving detail panels open if battery longevity matters.
 

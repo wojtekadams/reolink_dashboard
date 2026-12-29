@@ -158,6 +158,9 @@ function startStream(channel, offline) {
 
   fb.textContent = "connecting to stream…";
   fb.style.display = "flex";
+  // Keep the video rendered behind the opaque overlay while connecting:
+  // iOS does not autoplay a muted video that is display:none.
+  video.style.display = "block";
 
   player = mpegts.createPlayer(
     { type: "flv", isLive: true, url: `/api/camera/${channel}/stream` },
@@ -206,11 +209,17 @@ function setText(id, val) { document.getElementById(id).textContent = val; }
 const expandBtn = document.getElementById("d-expand");
 function toggleVideoFullscreen() {
   const wrap = document.querySelector(".snap-wrap");
+  const video = document.getElementById("d-video");
   const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+  if (!wrap.requestFullscreen && !wrap.webkitRequestFullscreen) {
+    // iPhone: only the <video> itself can go fullscreen, once it has metadata.
+    try { video.webkitEnterFullscreen(); } catch (e) {}
+    return;
+  }
   if (fsEl) {
     (document.exitFullscreen || document.webkitExitFullscreen).call(document);
   } else {
-    (wrap.requestFullscreen || wrap.webkitRequestFullscreen || (() => {})).call(wrap);
+    (wrap.requestFullscreen || wrap.webkitRequestFullscreen).call(wrap);
   }
 }
 expandBtn.onclick = toggleVideoFullscreen;
@@ -222,6 +231,10 @@ function onFsChange() {
 }
 document.addEventListener("fullscreenchange", onFsChange);
 document.addEventListener("webkitfullscreenchange", onFsChange);
+// iPhone pauses the video when its native fullscreen player is closed.
+document.getElementById("d-video").addEventListener("webkitendfullscreen", (e) => {
+  if (player) e.target.play().catch(() => {});
+});
 
 /* ---------- chart ---------- */
 async function loadHistory(channel, hours) {
@@ -354,3 +367,7 @@ loadCameras();
 loadHdd();
 setInterval(() => { if (modal.classList.contains("hidden")) loadCameras(); }, 30000);
 setInterval(loadHdd, 300000);
+// Timers stop while a phone app is in the background, so refresh on return.
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && modal.classList.contains("hidden")) loadCameras();
+});
